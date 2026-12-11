@@ -1,6 +1,7 @@
 """The ingest Lambda: which months it re-reads, the query it sends, and how Athena rows become daily items."""
 
 import datetime as dt
+import json
 from decimal import Decimal
 from typing import Any
 
@@ -822,3 +823,19 @@ def test_a_run_that_fails_part_way_does_not_advance_last_checked(monkeypatch: py
     with pytest.raises(RuntimeError, match="summaries failed"):
         ingest.handler({}, None)
     assert not any(i["PK"] == {"S": "META"} for i in dynamo.items)
+
+
+def test_project_split_keeps_the_biggest_keys_and_projects_so_the_item_stays_small() -> None:
+    rows = [
+        dict(zip(HEADER, ["2026-10-01", f"S{n}", f"USE2-Usage-{n:03}", f"p{p:03}", str(n + 1)], strict=True))
+        for p in range(ingest.SPLIT_PROJECTS + 5)
+        for n in range(ingest.SPLIT_KEYS * 6)
+    ]
+    item = ingest._item("2026-10", "2026-10-01", ingest._days(rows)["2026-10-01"])
+    projects = item["byProject"]["M"]
+    assert len(projects) == ingest.SPLIT_PROJECTS
+    usage = projects["p000"]["M"]["usageTypes"]["M"]
+    assert len(usage) == ingest.SPLIT_KEYS and "Other" in usage
+    every = sum(n + 1 for n in range(ingest.SPLIT_KEYS * 6))
+    assert sum(Decimal(v["N"]) for v in usage.values()) == every  # folding keeps the project's total
+    assert len(json.dumps(item)) < 400_000

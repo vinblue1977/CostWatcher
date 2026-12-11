@@ -100,7 +100,9 @@ type Ready = Extract<State, { kind: "ready" }>;
 export function Shell({ state, path, range, setRange, loadTags, loadAllowances, loadTimes, loadScan }: { state: Ready; path: string; range: Range; setRange: (r: Range) => void; loadTags?: (month: string) => Promise<Untagged>; loadAllowances?: () => Promise<FreeTier>; loadTimes?: () => Promise<Times>; loadScan?: () => Promise<WasteScan> }) {
   const project = projectOf(path);
   const page = project !== null ? "/breakdown" : (PAGES.find((p) => p.path === path)?.path ?? "/");
-  useEffect(() => window.scrollTo(0, 0), [project]); // a project row can be far down Breakdown; its page starts at the top
+  useEffect(() => {
+    if (project !== null) window.scrollTo(0, 0); // a project row can be far down Breakdown; back keeps the browser's place
+  }, [project]);
   const config = state.config;
   const freeTier = useCallback(() => loadFreeTier(config), [config]);
   const waste = useCallback(() => loadWaste(config), [config]);

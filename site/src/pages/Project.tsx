@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { Legend, RankedBars, StackedBars } from "../charts";
-import { friendly, inRange, money, projectDays, ranked, shortDate, stack, sumGroup, usageLabel, weekOverWeek } from "../model";
+import { NOT_SPLIT, UNATTRIBUTED, friendly, inRange, money, projectDays, ranked, shortDate, stack, sumGroup, usageLabel, weekOverWeek } from "../model";
 import type { Baseline, Day, Range } from "../model";
 import { Empty, Note } from "./parts";
 
@@ -33,7 +33,7 @@ export function Project({ days, range, project }: { days: Day[]; range: Range; p
       <div className="title">
         <h2>{friendly(project)}</h2>
         <p className="lead">
-          {from && shortDate(from)} – {to && shortDate(to)} · project tag = {project}
+          {from && shortDate(from)} – {to && shortDate(to)} · {project === UNATTRIBUTED ? "no project tag" : `project tag = ${project}`}
         </p>
       </div>
 
@@ -71,7 +71,8 @@ export function Project({ days, range, project }: { days: Day[]; range: Range; p
                 <div className="label">Biggest service</div>
                 <div className="value">{friendly(biggest[0])}</div>
                 <div className="sub">
-                  {money(biggest[1])} · {Math.round((biggest[1] / cost) * 100)}% of {project}
+                  {money(biggest[1])}
+                  {cost > 0 ? ` · ${Math.round((biggest[1] / cost) * 100)}% of ${project}` : ""}
                 </div>
               </div>
             )}
@@ -88,18 +89,19 @@ export function Project({ days, range, project }: { days: Day[]; range: Range; p
             <section className="panel" aria-labelledby="psvc-h">
               <h2 id="psvc-h">By service</h2>
               <p className="muted">Within {project}</p>
-              <RankedBars items={services} total={cost} names={services.map(([n]) => n)} />
+              <RankedBars items={services} total={Math.max(cost, 0)} names={services.map(([n]) => n)} />
             </section>
             <section className="panel" aria-labelledby="pusage-h">
               <h2 id="pusage-h">By usage type</h2>
               <p className="muted">What was billed within {project}</p>
-              <RankedBars items={usage} total={cost} names={usage.map(([n]) => n)} labelOf={usageLabel} />
+              <RankedBars items={usage} total={Math.max(cost, 0)} names={usage.map(([n]) => n)} labelOf={usageLabel} />
             </section>
           </div>
           {mine.missing > 0 && (
             <Note>
-              {mine.missing} {mine.missing === 1 ? "day" : "days"} in this range were imported before costs were split by
-              project, so they count in the cost above but not in the lists. The daily import fills in this month; earlier months need a backfill.
+              {mine.missing} {mine.missing === 1 ? "day" : "days"} in this range have no split by service for this project, so
+              their cost shows as "{NOT_SPLIT}": they were imported before the split was stored (the daily import fills in this
+              month; earlier months need a backfill), or the project was too small that day to keep one.
             </Note>
           )}
         </>

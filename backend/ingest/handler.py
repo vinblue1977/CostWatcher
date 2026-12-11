@@ -16,6 +16,10 @@ QUERY_SECONDS = 120  # per query; the untagged queries also stop short of the La
 NO_RESOURCE = "(no resource ID)"  # data transfer, support and similar items carry no resource ID
 UNTAGGED_LISTED = 25  # resources kept per month; the rest are counted and summed
 UNATTRIBUTED = "unattributed"
+# A day's item must stay under DynamoDB's 400 KB: each project keeps its biggest keys, the rest summed under OTHER.
+SPLIT_KEYS = 25
+SPLIT_PROJECTS = 60  # the biggest; a smaller project's page says its days were not split
+OTHER = "Other"
 # An HTTP API stage's resource ID is an ARN ending /apis/<id>/stages/<stage>: opaque, so its project is looked up.
 API_STAGE = re.compile(r"(?:arn:aws:apigateway:([a-z0-9-]+)::)?/apis/([a-z0-9]+)/stages/[^/]+")
 # Marketplace products (the Anthropic models on Bedrock) are billed under an opaque 25-character code.
@@ -500,9 +504,25 @@ def _item(month: str, date: str, day: dict[str, Any]) -> dict[str, Any]:
         "SK": {"S": f"DAY#{date}"},
         "total": _money(day["total"]),
         **{group: {"M": {k: _money(v) for k, v in day[group].items()}} for group in ("services", "projects", "usageTypes")},
-        "byProject": {"M": {project: {"M": _split(split)} for project, split in day.get("byProject", {}).items()}},
+        "byProject": {"M": {project: {"M": _split(day["byProject"][project])} for project in _top_projects(day)}},
     }
 
 
+def _top_projects(day: dict[str, Any]) -> list[str]:
+    split = day.get("byProject", {})
+    return sorted(split, key=lambda p: (-abs(day["projects"].get(p, Decimal(0))), p))[:SPLIT_PROJECTS]
+
+
 def _split(split: dict[str, dict[str, Decimal]]) -> dict[str, Any]:
-    return {group: {"M": {k: _money(v) for k, v in split[group].items()}} for group in ("services", "usageTypes")}
+    return {group: {"M": {k: _money(v) for k, v in _capped(split[group]).items()}} for group in ("services", "usageTypes")}
+
+
+def _capped(costs: dict[str, Decimal]) -> dict[str, Decimal]:
+    """The SPLIT_KEYS biggest keys by size, with the rest summed under OTHER, so the total is kept."""
+    if len(costs) <= SPLIT_KEYS:
+        return costs
+    ordered = sorted(costs, key=lambda k: (-abs(costs[k]), k))
+    kept = {k: costs[k] for k in ordered[: SPLIT_KEYS - 1]}
+    rest = sum((costs[k] for k in ordered[SPLIT_KEYS - 1 :]), Decimal(0))
+    kept[OTHER] = kept.get(OTHER, Decimal(0)) + rest
+    return kept

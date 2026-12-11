@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { projectDays, projectOf, allowance, amount, baseline, daysUntilReset, runsOutOn, sortAllowances, drivers, forecast, friendly, inRange, isSpike, latestSpike, money, monthName, movers, previousMonth, shiftDate, shortResource, ageLabel, freshLevel, usageLabel, stack, tagCoverage, weekOverWeek, checkTiles, filterFindings, findingSaving, scanDate, unlistedFindings, regionOptions, untaggedByService, percentLabel } from "./model";
+import { NOT_SPLIT, projectDays, projectOf, allowance, amount, baseline, daysUntilReset, runsOutOn, sortAllowances, drivers, forecast, friendly, inRange, isSpike, latestSpike, money, monthName, movers, previousMonth, shiftDate, shortResource, ageLabel, freshLevel, usageLabel, stack, tagCoverage, weekOverWeek, checkTiles, filterFindings, findingSaving, scanDate, unlistedFindings, regionOptions, untaggedByService, percentLabel } from "./model";
 import type { Day, FreeTierUsage, WasteFinding, WasteScan } from "./model";
 
 function day(date: string, total: number, services: Record<string, number> = { S3: total }, usageTypes: Record<string, number> = {}): Day {
@@ -356,7 +356,8 @@ describe("projects", () => {
   it("counts days that cost the project something but predate the split", () => {
     const { days, missing } = projectDays([split("2026-10-01", 2, false), split("2026-10-02", 0, false), split("2026-10-03", 3, true)], "web");
     expect(missing).toBe(1);
-    expect(days[0]).toMatchObject({ total: 2, services: {}, usageTypes: {} });
+    expect(days[0]).toMatchObject({ total: 2, services: { [NOT_SPLIT]: 2 }, usageTypes: { [NOT_SPLIT]: 2 } });
+    expect(days[1]).toMatchObject({ total: 0, services: {}, usageTypes: {} });
   });
 
   it("reads the project from a breakdown path", () => {

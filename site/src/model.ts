@@ -23,6 +23,7 @@ const SPIKE_FACTOR = 2;
 const SPIKE_MIN = 0.5;
 export const OTHER = "Other";
 export const UNATTRIBUTED = "unattributed";
+export const NOT_SPLIT = "Not split by service"; // a project's cost on days imported before the split was stored
 
 export function shiftDate(date: string, days: number): string {
   const d = new Date(`${date}T00:00:00Z`);
@@ -60,7 +61,8 @@ export function projectDays(days: Day[], project: string): { days: Day[]; missin
     const total = day.projects[project] ?? 0;
     const split = day.byProject?.[project];
     if (!split && Math.abs(total) >= 0.005) missing += 1;
-    return { date: day.date, total, services: split?.services ?? {}, projects: { [project]: total }, usageTypes: split?.usageTypes ?? {} };
+    const unsplit: Record<string, number> = Math.abs(total) >= 0.005 ? { [NOT_SPLIT]: total } : {}; // so the chart and lists still add up
+    return { date: day.date, total, services: split?.services ?? unsplit, projects: { [project]: total }, usageTypes: split?.usageTypes ?? unsplit };
   });
   return { days: mine, missing };
 }
