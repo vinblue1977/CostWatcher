@@ -386,5 +386,7 @@ describe("projects and services", () => {
     expect(linkFor("usageTypes", days)("Storage")).toBe("#/service/AmazonS3");
     expect(linkFor("usageTypes", days)("Unknown")).toBeUndefined();
     expect(linkFor("services", days)("Other")).toBeUndefined();
+    const shared: Day = { ...split("2026-10-02", 1, true), byService: { AWSLambda: { projects: {}, usageTypes: { Request: 1 } }, AmazonS3: { projects: {}, usageTypes: { Request: 1 } } } };
+    expect(usageServices([...days, shared]).Request).toBeUndefined(); // billed under two services: no single page
   });
 });

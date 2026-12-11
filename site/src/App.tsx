@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { loadDays, loadFreeTier, loadFreshness, loadUntagged, loadWaste, SignedOut } from "./api";
 import type { FreeTier, Freshness as Times, Untagged } from "./api";
 import type { WasteScan } from "./model";
@@ -31,11 +31,18 @@ const PAGES = [
   { path: "/waste", label: "Waste", icon: "M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13M10 11v5M14 11v5" },
 ] as const;
 
+// Set on the first move inside the app, so a detail page's Back goes back in history only when that stays in the app
+// (not to another site, or the sign-in redirect, when the page was opened from a link).
+let movedInApp = false;
+
 function usePath(): string {
   const read = () => window.location.hash.replace(/^#/, "") || "/";
   const [path, setPath] = useState(read);
   useEffect(() => {
-    const onChange = () => setPath(read());
+    const onChange = () => {
+      movedInApp = true;
+      setPath(read());
+    };
     window.addEventListener("hashchange", onChange);
     return () => window.removeEventListener("hashchange", onChange);
   }, []);
@@ -99,8 +106,10 @@ type Ready = Extract<State, { kind: "ready" }>;
 
 export function Shell({ state, path, range, setRange, loadTags, loadAllowances, loadTimes, loadScan }: { state: Ready; path: string; range: Range; setRange: (r: Range) => void; loadTags?: (month: string) => Promise<Untagged>; loadAllowances?: () => Promise<FreeTier>; loadTimes?: () => Promise<Times>; loadScan?: () => Promise<WasteScan> }) {
   const focus = useMemo(() => focusOf(path), [path]);
-  // A project's page sits under Breakdown, a service's under Overview, in the nav.
-  const page = focus ? (focus.kind === "project" ? "/breakdown" : "/") : (PAGES.find((p) => p.path === path)?.path ?? "/");
+  // A detail page keeps the nav on the page it was opened from; opened from a link, a project's on Breakdown.
+  const from = useRef(focus?.kind === "project" ? "/breakdown" : "/");
+  if (!focus) from.current = PAGES.find((p) => p.path === path)?.path ?? "/";
+  const page = focus ? from.current : (PAGES.find((p) => p.path === path)?.path ?? "/");
   useEffect(() => {
     if (focus) window.scrollTo(0, 0); // a row can be far down the page; going back keeps the browser's place
   }, [focus]);
@@ -117,7 +126,7 @@ export function Shell({ state, path, range, setRange, loadTags, loadAllowances, 
     };
   }, [config, loadTimes]);
   const body = useMemo(() => {
-    if (focus) return <Detail days={state.days} range={range} focus={focus} />;
+    if (focus) return <Detail days={state.days} range={range} focus={focus} canGoBack={movedInApp} />;
     if (page === "/breakdown") return <Breakdown days={state.days} range={range} />;
     if (page === "/spikes") return <Spikes days={state.days} />;
     if (page === "/tags") return <Tags days={state.days} load={loadTags ?? ((month) => loadUntagged(state.config, month))} />;

@@ -12,6 +12,7 @@ const SECTIONS: { group: Group; title: string; hint: string }[] = [
 
 export function Breakdown({ days, range }: { days: Day[]; range: Range }) {
   const shown = useMemo(() => inRange(days, range), [days, range]);
+  const links = useMemo(() => Object.fromEntries(SECTIONS.map(({ group }) => [group, linkFor(group, days)])), [days]);
   if (days.length === 0) return <Empty />;
   const total = shown.reduce((sum, d) => sum + d.total, 0);
   const projects = sumGroup(shown, "projects");
@@ -34,7 +35,7 @@ export function Breakdown({ days, range }: { days: Day[]; range: Range }) {
           <section className="panel" key={group} aria-labelledby={`${group}-h`}>
             <h2 id={`${group}-h`}>{title}</h2>
             <p className="muted">{hint}</p>
-            <RankedBars items={items.slice(0, 10)} total={total} names={names} labelOf={group === "usageTypes" ? usageLabel : friendly} hrefOf={linkFor(group, days)} />
+            <RankedBars items={items.slice(0, 10)} total={total} names={names} labelOf={group === "usageTypes" ? usageLabel : friendly} hrefOf={links[group]} />
             {items.length > 10 && <p className="muted">and {items.length - 10} smaller</p>}
           </section>
         );

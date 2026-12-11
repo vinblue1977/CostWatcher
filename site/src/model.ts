@@ -98,20 +98,14 @@ export function focusOf(path: string): Focus | null {
   }
 }
 
-/** Each usage type's service (the one it cost most under), from the days' service splits. */
+/** Each usage type's service, for the usage types billed under exactly one (data transfer, say, is billed under many). */
 export function usageServices(days: Day[]): Record<string, string> {
-  const costs: Record<string, Record<string, number>> = {};
+  const seen: Record<string, Set<string>> = {};
   for (const day of days)
     for (const [service, split] of Object.entries(day.byService ?? {}))
-      for (const [usage, cost] of Object.entries(split.usageTypes)) {
-        const per = (costs[usage] ??= {});
-        per[service] = (per[service] ?? 0) + cost;
-      }
+      for (const [usage, cost] of Object.entries(split.usageTypes)) if (cost !== 0) (seen[usage] ??= new Set()).add(service);
   const out: Record<string, string> = {};
-  for (const [usage, per] of Object.entries(costs)) {
-    const top = ranked(per)[0];
-    if (top) out[usage] = top[0];
-  }
+  for (const [usage, services] of Object.entries(seen)) if (services.size === 1) out[usage] = [...services][0] ?? "";
   return out;
 }
 

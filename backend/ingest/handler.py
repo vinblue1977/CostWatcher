@@ -17,8 +17,9 @@ NO_RESOURCE = "(no resource ID)"  # data transfer, support and similar items car
 UNTAGGED_LISTED = 25  # resources kept per month; the rest are counted and summed
 UNATTRIBUTED = "unattributed"
 # A day's item must stay under DynamoDB's 400 KB: each split keeps its biggest keys, the rest summed under OTHER.
-SPLIT_KEYS = 20
-SPLIT_TOP = 40  # projects (and services) split per day, the biggest; a smaller one's page says its days were not split
+# Sized so a month of items stays well inside one API response (Lambda's 6 MB): see the size test.
+SPLIT_KEYS = 15
+SPLIT_TOP = 30  # projects (and services) split per day, the biggest; a smaller one's page says its days were not split
 # Each split: the item field, the group it splits, and the two groups it splits that one by.
 SPLITS = {"byProject": ("projects", ("services", "usageTypes")), "byService": ("services", ("projects", "usageTypes"))}
 COLUMNS = {"services": "service", "projects": "project", "usageTypes": "usage_type"}
@@ -337,21 +338,33 @@ def _with_history(days: dict[str, dict[str, Any]], dynamodb: Any) -> dict[str, d
 
 
 def _stored_days(dynamodb: Any, month: str, limit: int = analysis.TRAILING_DAYS) -> dict[str, dict[str, Any]]:
-    """The month's newest `limit` days (one page: a month of items is far under 1 MB) in the shape `_days` builds."""
-    page = dynamodb.query(
-        TableName=os.environ["TABLE_NAME"],
-        KeyConditionExpression="PK = :pk AND begins_with(SK, :sk)",
-        ExpressionAttributeValues={":pk": {"S": f"COST#{month}"}, ":sk": {"S": "DAY#"}},
-        ScanIndexForward=False,  # newest first, so the limit keeps the days nearest this month
-        Limit=limit,
-        ConsistentRead=True,
-    )
+    """The month's newest `limit` days in the shape `_days` builds, without the splits (the alerts don't use them, and
+    leaving them out keeps a month far under a query page's 1 MB; the loop covers the rest anyway)."""
+    groups = ("services", "projects", "usageTypes")
+    query: dict[str, Any] = {
+        "TableName": os.environ["TABLE_NAME"],
+        "KeyConditionExpression": "PK = :pk AND begins_with(SK, :sk)",
+        "ExpressionAttributeValues": {":pk": {"S": f"COST#{month}"}, ":sk": {"S": "DAY#"}},
+        "ProjectionExpression": "SK, #total, " + ", ".join(f"#{g}" for g in groups),
+        "ExpressionAttributeNames": {"#total": "total", **{f"#{g}": g for g in groups}},  # TOTAL is a reserved word
+        "ScanIndexForward": False,  # newest first, so the limit keeps the days nearest this month
+        "Limit": limit,
+        "ConsistentRead": True,
+    }
+    items: list[dict[str, Any]] = []
+    while True:
+        page = dynamodb.query(**query)
+        items += page["Items"]
+        if "LastEvaluatedKey" not in page or len(items) >= limit:
+            break
+        query["ExclusiveStartKey"] = page["LastEvaluatedKey"]
+        query["Limit"] = limit - len(items)
     return {
         item["SK"]["S"].removeprefix("DAY#"): {
             "total": Decimal(item["total"]["N"]),
-            **{g: {k: Decimal(v["N"]) for k, v in item[g]["M"].items()} for g in ("services", "projects", "usageTypes")},
+            **{g: {k: Decimal(v["N"]) for k, v in item[g]["M"].items()} for g in groups},
         }
-        for item in page["Items"]
+        for item in items[:limit]
     }
 
 

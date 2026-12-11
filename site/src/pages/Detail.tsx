@@ -7,20 +7,21 @@ import { Empty, Note } from "./parts";
 
 const NO_FLAGS = new Map<string, Baseline | null>(); // spike flags are about the whole bill, not one project or service
 
-/** Back to the page the user came from; opened from outside the app, to Breakdown or Overview. */
-function back(event: MouseEvent<HTMLAnchorElement>) {
-  if (window.history.length > 1) {
-    event.preventDefault();
-    window.history.back();
-  }
-}
 
 /** One project's or service's cost in the range: daily, and by the other groups, each row linking on. */
-export function Detail({ days, range, focus }: { days: Day[]; range: Range; focus: Focus }) {
+export function Detail({ days, range, focus, canGoBack = false }: { days: Day[]; range: Range; focus: Focus; canGoBack?: boolean }) {
   const shown = useMemo(() => inRange(days, range), [days, range]);
   const mine = useMemo(() => focusDays(shown, focus), [shown, focus]);
   const by = byGroup(focus);
   const daily = useMemo(() => stack(mine.days, by), [mine, by]);
+  const byLinks = useMemo(() => linkFor(by, days), [by, days]);
+  const usageLinks = useMemo(() => linkFor("usageTypes", days), [days]);
+  // Back to the page the user came from; opened from a link, to Breakdown or Overview (the href).
+  const back = (event: MouseEvent<HTMLAnchorElement>) => {
+    if (!canGoBack) return;
+    event.preventDefault();
+    window.history.back();
+  };
   if (days.length === 0) return <Empty />;
 
   const { name } = focus;
@@ -96,7 +97,7 @@ export function Detail({ days, range, focus }: { days: Day[]; range: Range; focu
           <section className="panel" aria-labelledby="ddaily-h">
             <h2 id="ddaily-h">Daily cost</h2>
             <p className="muted">Stacked by {byName}, USD</p>
-            <Legend names={daily.names} hrefOf={linkFor(by, days)} />
+            <Legend names={daily.names} hrefOf={byLinks} />
             <StackedBars data={daily} bases={NO_FLAGS} />
           </section>
 
@@ -104,7 +105,7 @@ export function Detail({ days, range, focus }: { days: Day[]; range: Range; focu
             <section className="panel" aria-labelledby="dby-h">
               <h2 id="dby-h">By {byName}</h2>
               <p className="muted">{project ? `Within ${label}` : `Who used ${label}`}</p>
-              <RankedBars items={parts} total={Math.max(cost, 0)} names={parts.map(([n]) => n)} hrefOf={linkFor(by, days)} />
+              <RankedBars items={parts} total={Math.max(cost, 0)} names={parts.map(([n]) => n)} hrefOf={byLinks} />
             </section>
             <section className="panel" aria-labelledby="dusage-h">
               <h2 id="dusage-h">By usage type</h2>
@@ -114,7 +115,7 @@ export function Detail({ days, range, focus }: { days: Day[]; range: Range; focu
                 total={Math.max(cost, 0)}
                 names={usage.map(([n]) => n)}
                 labelOf={usageLabel}
-                hrefOf={project ? linkFor("usageTypes", days) : undefined}
+                hrefOf={project ? usageLinks : undefined}
               />
             </section>
           </div>
