@@ -119,6 +119,13 @@ def test_rows_are_summed_per_day_service_project_and_usage_type() -> None:
     assert days["2026-10-01"]["services"] == {"AWSLambda": Decimal("1.75"), "AmazonS3": Decimal(2)}
     assert days["2026-10-01"]["projects"] == {"web": Decimal("3.5"), "unattributed": Decimal("0.25")}
     assert days["2026-10-02"]["usageTypes"] == {"Storage": Decimal("-0.5")}
+    assert days["2026-10-01"]["byProject"] == {
+        "web": {
+            "services": {"AWSLambda": Decimal("1.5"), "AmazonS3": Decimal(2)},
+            "usageTypes": {"Request": Decimal("1.5"), "Storage": Decimal(2)},
+        },
+        "unattributed": {"services": {"AWSLambda": Decimal("0.25")}, "usageTypes": {"Duration": Decimal("0.25")}},
+    }
 
 
 def test_item_is_keyed_for_the_api_and_rounds_money() -> None:
@@ -127,6 +134,13 @@ def test_item_is_keyed_for_the_api_and_rounds_money() -> None:
     assert item["PK"] == {"S": "COST#2026-10"} and item["SK"] == {"S": "DAY#2026-10-01"}
     assert item["total"] == {"N": "0.123457"}
     assert item["services"] == {"M": {"AmazonS3": {"N": "0.123457"}}}
+    assert item["byProject"] == {
+        "M": {
+            "web": {
+                "M": {"services": {"M": {"AmazonS3": {"N": "0.123457"}}}, "usageTypes": {"M": {"Storage": {"N": "0.123457"}}}}
+            }
+        }
+    }
 
 
 def test_query_waits_reads_every_page_and_skips_the_header_once() -> None:

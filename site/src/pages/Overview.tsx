@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react";
 import { Legend, StackedBars } from "../charts";
 import { baseline, drivers, forecast, friendly, inRange, latestSpike, money, movers, shortDate, signedMoney, stack, sumGroup, usageLabel, weekOverWeek } from "../model";
-import type { Baseline, Day, Group, Range } from "../model";
+import type { Baseline, Day, Group, Mover, Range } from "../model";
+import { projectHref } from "./Breakdown";
 import { Empty, Note } from "./parts";
 
 const GROUPS: { value: Group; label: string }[] = [
@@ -19,6 +20,7 @@ export function Overview({ days, range, budget }: { days: Day[]; range: Range; b
   const spike = useMemo(() => latestSpike(days), [days]);
   const moved = useMemo(() => movers(days, group), [days, group]);
   const labelOf = group === "usageTypes" ? usageLabel : friendly;
+  const hrefOf = group === "projects" ? projectHref : undefined; // only projects have a page of their own
   if (days.length === 0) return <Empty />;
 
   const latest = days.at(-1);
@@ -99,7 +101,7 @@ export function Overview({ days, range, budget }: { days: Day[]; range: Range; b
             </select>
           </label>
         </div>
-        <Legend names={data.names} labelOf={labelOf} />
+        <Legend names={data.names} labelOf={labelOf} hrefOf={hrefOf} />
         <StackedBars data={data} bases={bases} labelOf={labelOf} />
       </section>
 
@@ -115,9 +117,7 @@ export function Overview({ days, range, budget }: { days: Day[]; range: Range; b
             <ul className="movers">
               {moved.map((m) => (
                 <li key={m.name}>
-                  <span className="name">{labelOf(m.name)}</span>
-                  <span className="amount">{signedMoney(m.delta)}</span>
-                  <span className="share">{m.pct === null ? "new" : `${m.pct > 0 ? "+" : ""}${m.pct.toFixed(0)}%`}</span>
+                  <MoverRow mover={m} label={labelOf(m.name)} href={hrefOf?.(m.name)} />
                 </li>
               ))}
             </ul>
@@ -138,6 +138,25 @@ export function Overview({ days, range, budget }: { days: Day[]; range: Range; b
         can be revised until the month closes.
       </Note>
     </>
+  );
+}
+
+function MoverRow({ mover, label, href }: { mover: Mover; label: string; href?: string | undefined }) {
+  const row = (
+    <>
+      <span className="name">{label}</span>
+      <span className="amount">{signedMoney(mover.delta)}</span>
+      <span className="share">{mover.pct === null ? "new" : `${mover.pct > 0 ? "+" : ""}${mover.pct.toFixed(0)}%`}</span>
+    </>
+  );
+  if (!href) return row;
+  return (
+    <a className="go" href={href}>
+      {row}
+      <svg className="chev" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M6 3l5 5-5 5" />
+      </svg>
+    </a>
   );
 }
 

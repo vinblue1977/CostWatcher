@@ -471,16 +471,21 @@ def _query(athena: Any, sql: str, seconds: int | None = None) -> list[dict[str, 
 
 
 def _days(rows: list[dict[str, str]]) -> dict[str, dict[str, Any]]:
-    """Totals per day, and per service, project and usage type within it."""
+    """Totals per day, and per service, project and usage type within it; `byProject` splits each project by the other two."""
     days: dict[str, dict[str, Any]] = {}
     for row in rows:
         cost = Decimal(row["cost"] or "0")
         if not cost.is_finite():
             raise ValueError(f"non-finite cost for {row['day']} {row['service']}: {row['cost']}")
-        day = days.setdefault(row["day"], {"total": Decimal(0), "services": {}, "projects": {}, "usageTypes": {}})
+        day = days.setdefault(
+            row["day"], {"total": Decimal(0), "services": {}, "projects": {}, "usageTypes": {}, "byProject": {}}
+        )
         day["total"] += cost
         for group, key in (("services", "service"), ("projects", "project"), ("usageTypes", "usage_type")):
             day[group][row[key]] = day[group].get(row[key], Decimal(0)) + cost
+        project = day["byProject"].setdefault(row["project"], {"services": {}, "usageTypes": {}})
+        for group, key in (("services", "service"), ("usageTypes", "usage_type")):
+            project[group][row[key]] = project[group].get(row[key], Decimal(0)) + cost
     return days
 
 
@@ -495,4 +500,9 @@ def _item(month: str, date: str, day: dict[str, Any]) -> dict[str, Any]:
         "SK": {"S": f"DAY#{date}"},
         "total": _money(day["total"]),
         **{group: {"M": {k: _money(v) for k, v in day[group].items()}} for group in ("services", "projects", "usageTypes")},
+        "byProject": {"M": {project: {"M": _split(split)} for project, split in day.get("byProject", {}).items()}},
     }
+
+
+def _split(split: dict[str, dict[str, Decimal]]) -> dict[str, Any]:
+    return {group: {"M": {k: _money(v) for k, v in split[group].items()}} for group in ("services", "usageTypes")}

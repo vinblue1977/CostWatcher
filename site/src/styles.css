@@ -104,6 +104,17 @@ h2 { font-size: 16px; font-weight: 600; }
 .amount { flex: 0 0 76px; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
 .ranked .cols { font-size: 12px; color: var(--faint); margin-bottom: -6px; }
 .ranked .cols .track { background: none; }
+.legend a { display: inline-flex; align-items: center; gap: 7px; min-height: 36px; margin: -8px -6px; padding: 0 6px; border-radius: 8px; color: var(--text-2); }
+.legend a:hover { background: var(--active); color: var(--text); }
+.movers .go { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 14px; min-height: 44px; margin: -6px -10px; padding: 0 10px; border-radius: 10px; color: var(--text); }
+.movers .go:hover { background: var(--active); color: var(--text); }
+.ranked .go { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 14px; min-height: 44px; margin: -6px -10px; padding: 0 10px; border-radius: 10px; color: var(--text); }
+.ranked .go:hover { background: var(--active); color: var(--text); }
+.chev { flex: none; color: var(--muted); }
+.back { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; font-size: 14px; }
+.title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; margin-top: -8px; }
+.title h2 { font-size: 26px; letter-spacing: -0.01em; overflow-wrap: anywhere; }
+.title .lead { margin: 0; }
 .share { flex: 0 0 48px; text-align: right; font-size: 13px; color: var(--muted); }
 
 .meter { position: relative; height: 14px; margin: 20px 0 10px; border-radius: 7px; background: var(--track); overflow: hidden; }
@@ -163,7 +174,8 @@ td .track { display: block; }
   .card .sub { font-size: 12px; }
   .alert { padding: 12px 14px; font-size: 13px; }
   .select select { font-size: 16px; }
-  .ranked li, .movers li { gap: 8px 10px; flex-wrap: wrap; }
+  .ranked li, .movers li, .ranked .go, .movers .go { gap: 8px 10px; flex-wrap: wrap; }
+  .ranked .go { padding-block: 6px; }
   .track { flex: 1 1 100%; order: 5; }
   .ranked .cols .track { display: none; }
   .plot { height: 160px; gap: 3px; padding-top: 22px; }

@@ -6,6 +6,11 @@ export interface Day {
   services: Record<string, number>;
   projects: Record<string, number>;
   usageTypes: Record<string, number>;
+  byProject?: Record<string, ProjectSplit>; // missing on days imported before the ingest stored it
+}
+export interface ProjectSplit {
+  services: Record<string, number>;
+  usageTypes: Record<string, number>;
 }
 export type Group = "services" | "projects" | "usageTypes";
 export type Range = "7d" | "14d" | "30d" | "MTD";
@@ -43,6 +48,32 @@ export function sumGroup(days: Day[], group: Group): Record<string, number> {
   const totals: Record<string, number> = {};
   for (const day of days) for (const [key, cost] of Object.entries(day[group])) totals[key] = (totals[key] ?? 0) + cost;
   return totals;
+}
+
+/**
+ * One project's days in the Day shape, so the same sums and charts work on them. `missing` counts the days that cost the
+ * project something but were imported before the split was stored: they count in the totals, not in the lists.
+ */
+export function projectDays(days: Day[], project: string): { days: Day[]; missing: number } {
+  let missing = 0;
+  const mine = days.map((day) => {
+    const total = day.projects[project] ?? 0;
+    const split = day.byProject?.[project];
+    if (!split && Math.abs(total) >= 0.005) missing += 1;
+    return { date: day.date, total, services: split?.services ?? {}, projects: { [project]: total }, usageTypes: split?.usageTypes ?? {} };
+  });
+  return { days: mine, missing };
+}
+
+/** The project in a "/breakdown/<name>" path, or null. A malformed escape is not a project. */
+export function projectOf(path: string): string | null {
+  const match = /^\/breakdown\/(.+)$/.exec(path);
+  if (!match?.[1]) return null;
+  try {
+    return decodeURIComponent(match[1]);
+  } catch {
+    return null;
+  }
 }
 
 export function ranked(totals: Record<string, number>): [string, number][] {
