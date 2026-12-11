@@ -96,3 +96,10 @@ Ideas and bugs found while building CostWatcher. The phased build plan is in [do
 - **A failed background refresh is silent.** The app opens on the saved costs and, if the refresh fails (API down, offline), keeps showing them with no sign that they are old. Consider a small "last updated" or "couldn't refresh" note (needs a mockup first).
 - **Cached config can outlive a redeploy.** Until the refresh replaces it, the sub-pages use the saved `apiUrl`/`clientId`, so after the stack's URLs change they fail until the refresh succeeds.
 - **No App-level tests.** The site tests run in node without a DOM; the snapshot logic in `App.tsx` (skip on `?code=`, keep on failed refresh) is only covered through `cache.ts`.
+
+## Found while adding the project page (feat/project-drill-in)
+
+- **Backfill the per-project split.** Days imported before this change show their project cost as "Not split by service". The daily run fills in the current month; rerun the ingest with `{"months": ["2026-11"]}` (and earlier) to fill older months.
+- **Back link from Overview.** A project opened from Overview's legend or Top movers goes back to Breakdown ("All projects"), not Overview. Browser Back works; a back link that remembers where you came from would be nicer.
+- **Drill into a service or usage type.** Services and usage types have no page of their own yet, so they are not links. The same split (which projects use a service) would make them clickable too.
+- **Project split caps.** Each day keeps the 60 biggest projects and their 25 biggest services and usage types (the rest under "Other") to stay under DynamoDB's 400 KB item limit. Fine for one account; per-project items would lift it.

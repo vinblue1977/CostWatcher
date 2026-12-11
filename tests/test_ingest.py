@@ -1,6 +1,7 @@
 """The ingest Lambda: which months it re-reads, the query it sends, and how Athena rows become daily items."""
 
 import datetime as dt
+import json
 from decimal import Decimal
 from typing import Any
 
@@ -119,6 +120,13 @@ def test_rows_are_summed_per_day_service_project_and_usage_type() -> None:
     assert days["2026-10-01"]["services"] == {"AWSLambda": Decimal("1.75"), "AmazonS3": Decimal(2)}
     assert days["2026-10-01"]["projects"] == {"web": Decimal("3.5"), "unattributed": Decimal("0.25")}
     assert days["2026-10-02"]["usageTypes"] == {"Storage": Decimal("-0.5")}
+    assert days["2026-10-01"]["byProject"] == {
+        "web": {
+            "services": {"AWSLambda": Decimal("1.5"), "AmazonS3": Decimal(2)},
+            "usageTypes": {"Request": Decimal("1.5"), "Storage": Decimal(2)},
+        },
+        "unattributed": {"services": {"AWSLambda": Decimal("0.25")}, "usageTypes": {"Duration": Decimal("0.25")}},
+    }
 
 
 def test_item_is_keyed_for_the_api_and_rounds_money() -> None:
@@ -127,6 +135,13 @@ def test_item_is_keyed_for_the_api_and_rounds_money() -> None:
     assert item["PK"] == {"S": "COST#2026-10"} and item["SK"] == {"S": "DAY#2026-10-01"}
     assert item["total"] == {"N": "0.123457"}
     assert item["services"] == {"M": {"AmazonS3": {"N": "0.123457"}}}
+    assert item["byProject"] == {
+        "M": {
+            "web": {
+                "M": {"services": {"M": {"AmazonS3": {"N": "0.123457"}}}, "usageTypes": {"M": {"Storage": {"N": "0.123457"}}}}
+            }
+        }
+    }
 
 
 def test_query_waits_reads_every_page_and_skips_the_header_once() -> None:
@@ -808,3 +823,19 @@ def test_a_run_that_fails_part_way_does_not_advance_last_checked(monkeypatch: py
     with pytest.raises(RuntimeError, match="summaries failed"):
         ingest.handler({}, None)
     assert not any(i["PK"] == {"S": "META"} for i in dynamo.items)
+
+
+def test_project_split_keeps_the_biggest_keys_and_projects_so_the_item_stays_small() -> None:
+    rows = [
+        dict(zip(HEADER, ["2026-10-01", f"S{n}", f"USE2-Usage-{n:03}", f"p{p:03}", str(n + 1)], strict=True))
+        for p in range(ingest.SPLIT_PROJECTS + 5)
+        for n in range(ingest.SPLIT_KEYS * 6)
+    ]
+    item = ingest._item("2026-10", "2026-10-01", ingest._days(rows)["2026-10-01"])
+    projects = item["byProject"]["M"]
+    assert len(projects) == ingest.SPLIT_PROJECTS
+    usage = projects["p000"]["M"]["usageTypes"]["M"]
+    assert len(usage) == ingest.SPLIT_KEYS and "Other" in usage
+    every = sum(n + 1 for n in range(ingest.SPLIT_KEYS * 6))
+    assert sum(Decimal(v["N"]) for v in usage.values()) == every  # folding keeps the project's total
+    assert len(json.dumps(item)) < 400_000

@@ -9,10 +9,11 @@ import { Freshness } from "./Freshness";
 import { Breakdown } from "./pages/Breakdown";
 import { FreeTierPage } from "./pages/FreeTier";
 import { Overview } from "./pages/Overview";
+import { Project } from "./pages/Project";
 import { Spikes } from "./pages/Spikes";
 import { Tags } from "./pages/Tags";
 import { WastePage } from "./pages/Waste";
-import { RANGES, sortDays } from "./model";
+import { RANGES, projectOf, sortDays } from "./model";
 import type { Day, Range } from "./model";
 
 type State =
@@ -97,7 +98,11 @@ export function App() {
 type Ready = Extract<State, { kind: "ready" }>;
 
 export function Shell({ state, path, range, setRange, loadTags, loadAllowances, loadTimes, loadScan }: { state: Ready; path: string; range: Range; setRange: (r: Range) => void; loadTags?: (month: string) => Promise<Untagged>; loadAllowances?: () => Promise<FreeTier>; loadTimes?: () => Promise<Times>; loadScan?: () => Promise<WasteScan> }) {
-  const page = PAGES.find((p) => p.path === path)?.path ?? "/";
+  const project = projectOf(path);
+  const page = project !== null ? "/breakdown" : (PAGES.find((p) => p.path === path)?.path ?? "/");
+  useEffect(() => {
+    if (project !== null) window.scrollTo(0, 0); // a project row can be far down Breakdown; back keeps the browser's place
+  }, [project]);
   const config = state.config;
   const freeTier = useCallback(() => loadFreeTier(config), [config]);
   const waste = useCallback(() => loadWaste(config), [config]);
@@ -111,13 +116,14 @@ export function Shell({ state, path, range, setRange, loadTags, loadAllowances, 
     };
   }, [config, loadTimes]);
   const body = useMemo(() => {
+    if (project !== null) return <Project days={state.days} range={range} project={project} />;
     if (page === "/breakdown") return <Breakdown days={state.days} range={range} />;
     if (page === "/spikes") return <Spikes days={state.days} />;
     if (page === "/tags") return <Tags days={state.days} load={loadTags ?? ((month) => loadUntagged(state.config, month))} />;
     if (page === "/free-tier") return <FreeTierPage load={loadAllowances ?? freeTier} />;
     if (page === "/waste") return <WastePage load={loadScan ?? waste} />;
     return <Overview days={state.days} range={range} budget={state.config.budgetUsd} />;
-  }, [page, state, range, loadTags, loadAllowances, freeTier, loadScan, waste]);
+  }, [page, project, state, range, loadTags, loadAllowances, freeTier, loadScan, waste]);
   return (
     <div className="shell">
       <header className="top">

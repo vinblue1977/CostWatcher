@@ -31,10 +31,12 @@ describe("snapshot cache", () => {
   });
 
   it("drops a snapshot whose days have the wrong shape, or another version", () => {
-    localStorage.setItem("costwatcher.snapshot", JSON.stringify({ version: 1, config, days: [{}] }));
+    localStorage.setItem("costwatcher.snapshot", JSON.stringify({ version: 2, config, days: [{}] }));
     expect(readSnapshot()).toBeNull();
     expect(localStorage.getItem("costwatcher.snapshot")).toBeNull();
     localStorage.setItem("costwatcher.snapshot", JSON.stringify({ config, days: [day] }));
+    expect(readSnapshot()).toBeNull();
+    localStorage.setItem("costwatcher.snapshot", JSON.stringify({ version: 1, config, days: [day] })); // before byProject
     expect(readSnapshot()).toBeNull();
   });
 

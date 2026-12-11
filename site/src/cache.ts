@@ -6,7 +6,7 @@ import type { Config } from "./auth";
 import type { Day } from "./model";
 
 const KEY = "costwatcher.snapshot";
-const VERSION = 1; // bump when Day or Config change shape, so an old snapshot is dropped instead of crashing the first render
+const VERSION = 2; // bump when Day or Config change shape, so an old snapshot is dropped instead of crashing the first render
 
 export interface Snapshot {
   config: Config;

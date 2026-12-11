@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { allowance, amount, baseline, daysUntilReset, runsOutOn, sortAllowances, drivers, forecast, friendly, inRange, isSpike, latestSpike, money, monthName, movers, previousMonth, shiftDate, shortResource, ageLabel, freshLevel, usageLabel, stack, tagCoverage, weekOverWeek, checkTiles, filterFindings, findingSaving, scanDate, unlistedFindings, regionOptions, untaggedByService, percentLabel } from "./model";
+import { NOT_SPLIT, projectDays, projectOf, allowance, amount, baseline, daysUntilReset, runsOutOn, sortAllowances, drivers, forecast, friendly, inRange, isSpike, latestSpike, money, monthName, movers, previousMonth, shiftDate, shortResource, ageLabel, freshLevel, usageLabel, stack, tagCoverage, weekOverWeek, checkTiles, filterFindings, findingSaving, scanDate, unlistedFindings, regionOptions, untaggedByService, percentLabel } from "./model";
 import type { Day, FreeTierUsage, WasteFinding, WasteScan } from "./model";
 
 function day(date: string, total: number, services: Record<string, number> = { S3: total }, usageTypes: Record<string, number> = {}): Day {
@@ -332,5 +332,39 @@ describe("untagged spend by service", () => {
     expect(percentLabel(0)).toBe("0%");
     expect(percentLabel(0.426)).toBe("43%");
     expect(percentLabel(1)).toBe("100%");
+  });
+});
+
+describe("projects", () => {
+  const split = (date: string, web: number, detail: boolean): Day => ({
+    date,
+    total: web + 1,
+    services: {},
+    projects: { web, unattributed: 1 },
+    usageTypes: {},
+    ...(detail ? { byProject: { web: { services: { AWSLambda: web }, usageTypes: { Request: web } } } } : {}),
+  });
+
+  it("gives one project's days with its own services and usage types", () => {
+    const { days, missing } = projectDays([split("2026-10-01", 2, true), split("2026-10-02", 3, true)], "web");
+    expect(missing).toBe(0);
+    expect(days.map((d) => d.total)).toEqual([2, 3]);
+    expect(days[1]?.services).toEqual({ AWSLambda: 3 });
+    expect(days[1]?.usageTypes).toEqual({ Request: 3 });
+  });
+
+  it("counts days that cost the project something but predate the split", () => {
+    const { days, missing } = projectDays([split("2026-10-01", 2, false), split("2026-10-02", 0, false), split("2026-10-03", 3, true)], "web");
+    expect(missing).toBe(1);
+    expect(days[0]).toMatchObject({ total: 2, services: { [NOT_SPLIT]: 2 }, usageTypes: { [NOT_SPLIT]: 2 } });
+    expect(days[1]).toMatchObject({ total: 0, services: {}, usageTypes: {} });
+  });
+
+  it("reads the project from a breakdown path", () => {
+    expect(projectOf("/breakdown/news")).toBe("news");
+    expect(projectOf(`/breakdown/${encodeURIComponent("a/b c")}`)).toBe("a/b c");
+    expect(projectOf("/breakdown")).toBeNull();
+    expect(projectOf("/breakdown/%E0%A4%A")).toBeNull(); // a malformed escape
+    expect(projectOf("/spikes")).toBeNull();
   });
 });

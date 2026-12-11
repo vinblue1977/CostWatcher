@@ -10,15 +10,23 @@ export function color(names: string[], name: string): string {
   return PALETTE[names.filter((n) => n !== OTHER && n !== UNATTRIBUTED).indexOf(name)] ?? GREY; // grey past the fifth, never a repeat
 }
 
-export function Legend({ names, labelOf = friendly }: { names: string[]; labelOf?: (name: string) => string }) {
+/** With `hrefOf`, each named entry links (Other, the folded rest, never does). */
+export function Legend({ names, labelOf = friendly, hrefOf }: { names: string[]; labelOf?: (name: string) => string; hrefOf?: ((name: string) => string) | undefined }) {
   return (
     <ul className="legend">
-      {names.map((name) => (
-        <li key={name} title={labelOf(name) === name ? undefined : name}>
-          <span className="swatch" style={{ background: color(names, name) }} />
-          {labelOf(name)}
-        </li>
-      ))}
+      {names.map((name) => {
+        const entry = (
+          <>
+            <span className="swatch" style={{ background: color(names, name) }} />
+            {labelOf(name)}
+          </>
+        );
+        return (
+          <li key={name} title={labelOf(name) === name ? undefined : name}>
+            {hrefOf && name !== OTHER ? <a href={hrefOf(name)}>{entry}</a> : entry}
+          </li>
+        );
+      })}
     </ul>
   );
 }
@@ -64,21 +72,38 @@ export function StackedBars({ data, bases, labelOf = friendly }: { data: Stack; 
   );
 }
 
-export function RankedBars({ items, total, names, labelOf = friendly }: { items: [string, number][]; total: number; names: string[]; labelOf?: (name: string) => string }) {
+/** Ranked rows; with `hrefOf` each row is a link (the whole row is the target) with a chevron. */
+export function RankedBars({ items, total, names, labelOf = friendly, hrefOf }: { items: [string, number][]; total: number; names: string[]; labelOf?: (name: string) => string; hrefOf?: ((name: string) => string) | undefined }) {
   const top = Math.max(0.01, ...items.map(([, cost]) => cost));
   return (
     <ul className="ranked">
-      {items.map(([name, cost]) => (
-        <li key={name}>
-          <span className="swatch" style={{ background: color(names, name) }} />
-          <span className="name" title={labelOf(name) === name ? undefined : name}>{labelOf(name)}</span>
-          <span className="track">
-            <span className="fill" style={{ width: `${Math.max(0, (cost / top) * 100)}%`, background: color(names, name) }} />
-          </span>
-          <span className="amount">{money(cost)}</span>
-          <span className="share">{total > 0 ? `${Math.round((cost / total) * 100)}%` : ""}</span>
-        </li>
-      ))}
+      {items.map(([name, cost]) => {
+        const row = (
+          <>
+            <span className="swatch" style={{ background: color(names, name) }} />
+            <span className="name" title={labelOf(name) === name ? undefined : name}>{labelOf(name)}</span>
+            <span className="track">
+              <span className="fill" style={{ width: `${Math.max(0, (cost / top) * 100)}%`, background: color(names, name) }} />
+            </span>
+            <span className="amount">{money(cost)}</span>
+            <span className="share">{total > 0 ? `${Math.round((cost / total) * 100)}%` : ""}</span>
+          </>
+        );
+        return (
+          <li key={name}>
+            {hrefOf ? (
+              <a className="go" href={hrefOf(name)}>
+                {row}
+                <svg className="chev" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M6 3l5 5-5 5" />
+                </svg>
+              </a>
+            ) : (
+              row
+            )}
+          </li>
+        );
+      })}
     </ul>
   );
 }
