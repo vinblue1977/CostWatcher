@@ -127,6 +127,10 @@ def test_rows_are_summed_per_day_service_project_and_usage_type() -> None:
         },
         "unattributed": {"services": {"AWSLambda": Decimal("0.25")}, "usageTypes": {"Duration": Decimal("0.25")}},
     }
+    assert days["2026-10-01"]["byService"]["AWSLambda"] == {
+        "projects": {"web": Decimal("1.5"), "unattributed": Decimal("0.25")},
+        "usageTypes": {"Request": Decimal("1.5"), "Duration": Decimal("0.25")},
+    }
 
 
 def test_item_is_keyed_for_the_api_and_rounds_money() -> None:
@@ -139,6 +143,13 @@ def test_item_is_keyed_for_the_api_and_rounds_money() -> None:
         "M": {
             "web": {
                 "M": {"services": {"M": {"AmazonS3": {"N": "0.123457"}}}, "usageTypes": {"M": {"Storage": {"N": "0.123457"}}}}
+            }
+        }
+    }
+    assert item["byService"] == {
+        "M": {
+            "AmazonS3": {
+                "M": {"projects": {"M": {"web": {"N": "0.123457"}}}, "usageTypes": {"M": {"Storage": {"N": "0.123457"}}}}
             }
         }
     }
@@ -825,17 +836,19 @@ def test_a_run_that_fails_part_way_does_not_advance_last_checked(monkeypatch: py
     assert not any(i["PK"] == {"S": "META"} for i in dynamo.items)
 
 
-def test_project_split_keeps_the_biggest_keys_and_projects_so_the_item_stays_small() -> None:
+def test_splits_keep_the_biggest_keys_projects_and_services_so_the_item_stays_small() -> None:
     rows = [
         dict(zip(HEADER, ["2026-10-01", f"S{n}", f"USE2-Usage-{n:03}", f"p{p:03}", str(n + 1)], strict=True))
-        for p in range(ingest.SPLIT_PROJECTS + 5)
+        for p in range(ingest.SPLIT_TOP + 5)
         for n in range(ingest.SPLIT_KEYS * 6)
     ]
     item = ingest._item("2026-10", "2026-10-01", ingest._days(rows)["2026-10-01"])
     projects = item["byProject"]["M"]
-    assert len(projects) == ingest.SPLIT_PROJECTS
+    assert len(projects) == ingest.SPLIT_TOP
     usage = projects["p000"]["M"]["usageTypes"]["M"]
     assert len(usage) == ingest.SPLIT_KEYS and "Other" in usage
     every = sum(n + 1 for n in range(ingest.SPLIT_KEYS * 6))
     assert sum(Decimal(v["N"]) for v in usage.values()) == every  # folding keeps the project's total
+    services = item["byService"]["M"]
+    assert len(services) == ingest.SPLIT_TOP and len(services["S119"]["M"]["projects"]["M"]) == ingest.SPLIT_KEYS
     assert len(json.dumps(item)) < 400_000

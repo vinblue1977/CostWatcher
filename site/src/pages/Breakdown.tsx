@@ -1,16 +1,14 @@
 import { useMemo } from "react";
 import { RankedBars } from "../charts";
-import { UNATTRIBUTED, friendly, inRange, money, ranked, shortDate, sumGroup, usageLabel } from "../model";
+import { UNATTRIBUTED, friendly, inRange, linkFor, money, ranked, shortDate, sumGroup, usageLabel } from "../model";
 import type { Day, Group, Range } from "../model";
 import { Empty, Note } from "./parts";
 
 const SECTIONS: { group: Group; title: string; hint: string }[] = [
   { group: "projects", title: "By project", hint: "From the project cost allocation tag. Select a project to see what it is made of." },
-  { group: "services", title: "By service", hint: "AWS service" },
-  { group: "usageTypes", title: "By usage type", hint: "What was billed within the services" },
+  { group: "services", title: "By service", hint: "AWS service. Select one to see which projects used it." },
+  { group: "usageTypes", title: "By usage type", hint: "What was billed within the services. Select one to open its service." },
 ];
-
-export const projectHref = (name: string) => `#/breakdown/${encodeURIComponent(name)}`;
 
 export function Breakdown({ days, range }: { days: Day[]; range: Range }) {
   const shown = useMemo(() => inRange(days, range), [days, range]);
@@ -36,7 +34,7 @@ export function Breakdown({ days, range }: { days: Day[]; range: Range }) {
           <section className="panel" key={group} aria-labelledby={`${group}-h`}>
             <h2 id={`${group}-h`}>{title}</h2>
             <p className="muted">{hint}</p>
-            <RankedBars items={items.slice(0, 10)} total={total} names={names} labelOf={group === "usageTypes" ? usageLabel : friendly} hrefOf={group === "projects" ? projectHref : undefined} />
+            <RankedBars items={items.slice(0, 10)} total={total} names={names} labelOf={group === "usageTypes" ? usageLabel : friendly} hrefOf={linkFor(group, days)} />
             {items.length > 10 && <p className="muted">and {items.length - 10} smaller</p>}
           </section>
         );

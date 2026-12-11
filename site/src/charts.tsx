@@ -10,8 +10,8 @@ export function color(names: string[], name: string): string {
   return PALETTE[names.filter((n) => n !== OTHER && n !== UNATTRIBUTED).indexOf(name)] ?? GREY; // grey past the fifth, never a repeat
 }
 
-/** With `hrefOf`, each named entry links (Other, the folded rest, never does). */
-export function Legend({ names, labelOf = friendly, hrefOf }: { names: string[]; labelOf?: (name: string) => string; hrefOf?: ((name: string) => string) | undefined }) {
+/** With `hrefOf`, each entry it gives a link for links (Other, the folded rest, never does). */
+export function Legend({ names, labelOf = friendly, hrefOf }: { names: string[]; labelOf?: (name: string) => string; hrefOf?: ((name: string) => string | undefined) | undefined }) {
   return (
     <ul className="legend">
       {names.map((name) => {
@@ -21,9 +21,10 @@ export function Legend({ names, labelOf = friendly, hrefOf }: { names: string[];
             {labelOf(name)}
           </>
         );
+        const href = name === OTHER ? undefined : hrefOf?.(name);
         return (
           <li key={name} title={labelOf(name) === name ? undefined : name}>
-            {hrefOf && name !== OTHER ? <a href={hrefOf(name)}>{entry}</a> : entry}
+            {href ? <a href={href}>{entry}</a> : entry}
           </li>
         );
       })}
@@ -72,8 +73,8 @@ export function StackedBars({ data, bases, labelOf = friendly }: { data: Stack; 
   );
 }
 
-/** Ranked rows; with `hrefOf` each row is a link (the whole row is the target) with a chevron. */
-export function RankedBars({ items, total, names, labelOf = friendly, hrefOf }: { items: [string, number][]; total: number; names: string[]; labelOf?: (name: string) => string; hrefOf?: ((name: string) => string) | undefined }) {
+/** Ranked rows; a row `hrefOf` gives a link for is one (the whole row is the target), with a chevron. */
+export function RankedBars({ items, total, names, labelOf = friendly, hrefOf }: { items: [string, number][]; total: number; names: string[]; labelOf?: (name: string) => string; hrefOf?: ((name: string) => string | undefined) | undefined }) {
   const top = Math.max(0.01, ...items.map(([, cost]) => cost));
   return (
     <ul className="ranked">
@@ -89,10 +90,11 @@ export function RankedBars({ items, total, names, labelOf = friendly, hrefOf }: 
             <span className="share">{total > 0 ? `${Math.round((cost / total) * 100)}%` : ""}</span>
           </>
         );
+        const href = hrefOf?.(name);
         return (
           <li key={name}>
-            {hrefOf ? (
-              <a className="go" href={hrefOf(name)}>
+            {href ? (
+              <a className="go" href={href}>
                 {row}
                 <svg className="chev" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <path d="M6 3l5 5-5 5" />

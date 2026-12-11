@@ -16,9 +16,12 @@ QUERY_SECONDS = 120  # per query; the untagged queries also stop short of the La
 NO_RESOURCE = "(no resource ID)"  # data transfer, support and similar items carry no resource ID
 UNTAGGED_LISTED = 25  # resources kept per month; the rest are counted and summed
 UNATTRIBUTED = "unattributed"
-# A day's item must stay under DynamoDB's 400 KB: each project keeps its biggest keys, the rest summed under OTHER.
-SPLIT_KEYS = 25
-SPLIT_PROJECTS = 60  # the biggest; a smaller project's page says its days were not split
+# A day's item must stay under DynamoDB's 400 KB: each split keeps its biggest keys, the rest summed under OTHER.
+SPLIT_KEYS = 20
+SPLIT_TOP = 40  # projects (and services) split per day, the biggest; a smaller one's page says its days were not split
+# Each split: the item field, the group it splits, and the two groups it splits that one by.
+SPLITS = {"byProject": ("projects", ("services", "usageTypes")), "byService": ("services", ("projects", "usageTypes"))}
+COLUMNS = {"services": "service", "projects": "project", "usageTypes": "usage_type"}
 OTHER = "Other"
 # An HTTP API stage's resource ID is an ARN ending /apis/<id>/stages/<stage>: opaque, so its project is looked up.
 API_STAGE = re.compile(r"(?:arn:aws:apigateway:([a-z0-9-]+)::)?/apis/([a-z0-9]+)/stages/[^/]+")
@@ -475,21 +478,24 @@ def _query(athena: Any, sql: str, seconds: int | None = None) -> list[dict[str, 
 
 
 def _days(rows: list[dict[str, str]]) -> dict[str, dict[str, Any]]:
-    """Totals per day, and per service, project and usage type within it; `byProject` splits each project by the other two."""
+    """Totals per day, and per service, project and usage type within it; `byProject` and `byService` split each
+    project and each service by the other two groups."""
     days: dict[str, dict[str, Any]] = {}
     for row in rows:
         cost = Decimal(row["cost"] or "0")
         if not cost.is_finite():
             raise ValueError(f"non-finite cost for {row['day']} {row['service']}: {row['cost']}")
         day = days.setdefault(
-            row["day"], {"total": Decimal(0), "services": {}, "projects": {}, "usageTypes": {}, "byProject": {}}
+            row["day"],
+            {"total": Decimal(0), "services": {}, "projects": {}, "usageTypes": {}, **{field: {} for field in SPLITS}},
         )
         day["total"] += cost
-        for group, key in (("services", "service"), ("projects", "project"), ("usageTypes", "usage_type")):
-            day[group][row[key]] = day[group].get(row[key], Decimal(0)) + cost
-        project = day["byProject"].setdefault(row["project"], {"services": {}, "usageTypes": {}})
-        for group, key in (("services", "service"), ("usageTypes", "usage_type")):
-            project[group][row[key]] = project[group].get(row[key], Decimal(0)) + cost
+        for group, column in COLUMNS.items():
+            day[group][row[column]] = day[group].get(row[column], Decimal(0)) + cost
+        for field, (group, by) in SPLITS.items():
+            split = day[field].setdefault(row[COLUMNS[group]], {g: {} for g in by})
+            for g in by:
+                split[g][row[COLUMNS[g]]] = split[g].get(row[COLUMNS[g]], Decimal(0)) + cost
     return days
 
 
@@ -504,17 +510,17 @@ def _item(month: str, date: str, day: dict[str, Any]) -> dict[str, Any]:
         "SK": {"S": f"DAY#{date}"},
         "total": _money(day["total"]),
         **{group: {"M": {k: _money(v) for k, v in day[group].items()}} for group in ("services", "projects", "usageTypes")},
-        "byProject": {"M": {project: {"M": _split(day["byProject"][project])} for project in _top_projects(day)}},
+        **{field: {"M": {key: {"M": _split(day[field][key])} for key in _top(day, field)}} for field in SPLITS},
     }
 
 
-def _top_projects(day: dict[str, Any]) -> list[str]:
-    split = day.get("byProject", {})
-    return sorted(split, key=lambda p: (-abs(day["projects"].get(p, Decimal(0))), p))[:SPLIT_PROJECTS]
+def _top(day: dict[str, Any], field: str) -> list[str]:
+    group = SPLITS[field][0]
+    return sorted(day.get(field, {}), key=lambda k: (-abs(day[group].get(k, Decimal(0))), k))[:SPLIT_TOP]
 
 
 def _split(split: dict[str, dict[str, Decimal]]) -> dict[str, Any]:
-    return {group: {"M": {k: _money(v) for k, v in _capped(split[group]).items()}} for group in ("services", "usageTypes")}
+    return {group: {"M": {k: _money(v) for k, v in _capped(costs).items()}} for group, costs in split.items()}
 
 
 def _capped(costs: dict[str, Decimal]) -> dict[str, Decimal]:
