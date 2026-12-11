@@ -73,6 +73,9 @@ h2 { font-size: 16px; font-weight: 600; }
 .figures { display: flex; flex-wrap: wrap; gap: 16px; }
 .card { flex: 1 1 220px; padding: 18px 20px; }
 .card .label { font-size: 13px; color: var(--muted); }
+.card.link { display: block; color: var(--text); }
+.card.link:hover { background: var(--active); color: var(--text); }
+.card.link .label { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .card .value { margin-top: 6px; font-size: 30px; font-weight: 700; letter-spacing: -0.02em; }
 .card .value.warn { color: var(--warn); }
 .card .sub { margin-top: 4px; font-size: 13px; color: var(--muted); }

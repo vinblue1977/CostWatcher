@@ -1,8 +1,7 @@
 import { useMemo, useState } from "react";
 import { Legend, StackedBars } from "../charts";
-import { baseline, drivers, forecast, friendly, inRange, latestSpike, money, movers, shortDate, signedMoney, stack, sumGroup, usageLabel, weekOverWeek } from "../model";
+import { baseline, drivers, linkFor, forecast, friendly, inRange, latestSpike, money, movers, shortDate, signedMoney, stack, sumGroup, usageLabel, weekOverWeek } from "../model";
 import type { Baseline, Day, Group, Mover, Range } from "../model";
-import { projectHref } from "./Breakdown";
 import { Empty, Note } from "./parts";
 
 const GROUPS: { value: Group; label: string }[] = [
@@ -11,7 +10,7 @@ const GROUPS: { value: Group; label: string }[] = [
   { value: "usageTypes", label: "Usage type" },
 ];
 
-export function Overview({ days, range, budget }: { days: Day[]; range: Range; budget?: number | undefined }) {
+export function Overview({ days, range, budget, setRange }: { days: Day[]; range: Range; budget?: number | undefined; setRange?: (r: Range) => void }) {
   const [group, setGroup] = useState<Group>("services");
   const shown = useMemo(() => inRange(days, range), [days, range]);
   const data = useMemo(() => stack(shown, group), [shown, group]);
@@ -20,7 +19,7 @@ export function Overview({ days, range, budget }: { days: Day[]; range: Range; b
   const spike = useMemo(() => latestSpike(days), [days]);
   const moved = useMemo(() => movers(days, group), [days, group]);
   const labelOf = group === "usageTypes" ? usageLabel : friendly;
-  const hrefOf = group === "projects" ? projectHref : undefined; // only projects have a page of their own
+  const hrefOf = useMemo(() => linkFor(group, days), [group, days]);
   if (days.length === 0) return <Empty />;
 
   const latest = days.at(-1);
@@ -45,11 +44,13 @@ export function Overview({ days, range, budget }: { days: Day[]; range: Range; b
       )}
 
       <section className="figures" aria-label="Key figures">
-        <div className="card">
-          <div className="label">Month to date</div>
+        <a className="card link" href="#/breakdown" onClick={() => setRange?.("MTD")}>
+          <div className="label">
+            Month to date<Chevron />
+          </div>
           <div className="value">{money(fc?.spent ?? 0)}</div>
           <div className="sub">{latest && `${shortDate(`${latest.date.slice(0, 7)}-01`)} – ${shortDate(latest.date)}`}</div>
-        </div>
+        </a>
         <div className="card">
           <div className="label">Forecast for the month</div>
           <div className="value">{fc ? money(fc.projected) : "—"}</div>
@@ -58,8 +59,10 @@ export function Overview({ days, range, budget }: { days: Day[]; range: Range; b
             {budget ? ` · budget ${money(budget, 0)}` : ""}
           </div>
         </div>
-        <div className="card">
-          <div className="label">Last 7 days</div>
+        <a className="card link" href="#/breakdown" onClick={() => setRange?.("7d")}>
+          <div className="label">
+            Last 7 days<Chevron />
+          </div>
           <div className="value">{money(weekCost)}</div>
           <div className="sub">
             {change === null ? (
@@ -74,7 +77,7 @@ export function Overview({ days, range, budget }: { days: Day[]; range: Range; b
               </>
             )}
           </div>
-        </div>
+        </a>
         <div className="card">
           <div className="label">Average day</div>
           <div className="value">{money(average)}</div>
@@ -138,6 +141,14 @@ export function Overview({ days, range, budget }: { days: Day[]; range: Range; b
         can be revised until the month closes.
       </Note>
     </>
+  );
+}
+
+function Chevron() {
+  return (
+    <svg className="chev" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M6 3l5 5-5 5" />
+    </svg>
   );
 }
 

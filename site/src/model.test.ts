@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { NOT_SPLIT, projectDays, projectOf, allowance, amount, baseline, daysUntilReset, runsOutOn, sortAllowances, drivers, forecast, friendly, inRange, isSpike, latestSpike, money, monthName, movers, previousMonth, shiftDate, shortResource, ageLabel, freshLevel, usageLabel, stack, tagCoverage, weekOverWeek, checkTiles, filterFindings, findingSaving, scanDate, unlistedFindings, regionOptions, untaggedByService, percentLabel } from "./model";
+import { NOT_SPLIT, focusDays, focusOf, linkFor, usageServices, allowance, amount, baseline, daysUntilReset, runsOutOn, sortAllowances, drivers, forecast, friendly, inRange, isSpike, latestSpike, money, monthName, movers, previousMonth, shiftDate, shortResource, ageLabel, freshLevel, usageLabel, stack, tagCoverage, weekOverWeek, checkTiles, filterFindings, findingSaving, scanDate, unlistedFindings, regionOptions, untaggedByService, percentLabel } from "./model";
 import type { Day, FreeTierUsage, WasteFinding, WasteScan } from "./model";
 
 function day(date: string, total: number, services: Record<string, number> = { S3: total }, usageTypes: Record<string, number> = {}): Day {
@@ -335,36 +335,58 @@ describe("untagged spend by service", () => {
   });
 });
 
-describe("projects", () => {
+describe("projects and services", () => {
   const split = (date: string, web: number, detail: boolean): Day => ({
     date,
     total: web + 1,
-    services: {},
+    services: { AWSLambda: web, AmazonS3: 1 },
     projects: { web, unattributed: 1 },
     usageTypes: {},
-    ...(detail ? { byProject: { web: { services: { AWSLambda: web }, usageTypes: { Request: web } } } } : {}),
+    ...(detail
+      ? {
+          byProject: { web: { services: { AWSLambda: web }, usageTypes: { Request: web } } },
+          byService: { AWSLambda: { projects: { web }, usageTypes: { Request: web } }, AmazonS3: { projects: { unattributed: 1 }, usageTypes: { Storage: 1 } } },
+        }
+      : {}),
   });
+  const web = { kind: "project", name: "web" } as const;
 
   it("gives one project's days with its own services and usage types", () => {
-    const { days, missing } = projectDays([split("2026-10-01", 2, true), split("2026-10-02", 3, true)], "web");
+    const { days, missing } = focusDays([split("2026-10-01", 2, true), split("2026-10-02", 3, true)], web);
     expect(missing).toBe(0);
     expect(days.map((d) => d.total)).toEqual([2, 3]);
-    expect(days[1]?.services).toEqual({ AWSLambda: 3 });
-    expect(days[1]?.usageTypes).toEqual({ Request: 3 });
+    expect(days[1]).toMatchObject({ services: { AWSLambda: 3 }, usageTypes: { Request: 3 }, projects: { web: 3 } });
   });
 
-  it("counts days that cost the project something but predate the split", () => {
-    const { days, missing } = projectDays([split("2026-10-01", 2, false), split("2026-10-02", 0, false), split("2026-10-03", 3, true)], "web");
+  it("gives one service's days with the projects that used it", () => {
+    const { days } = focusDays([split("2026-10-01", 2, true)], { kind: "service", name: "AWSLambda" });
+    expect(days[0]).toMatchObject({ total: 2, projects: { web: 2 }, usageTypes: { Request: 2 }, services: { AWSLambda: 2 } });
+  });
+
+  it("puts the cost of days without a split under Not split", () => {
+    const { days, missing } = focusDays([split("2026-10-01", 2, false), split("2026-10-02", 0, false), split("2026-10-03", 3, true)], web);
     expect(missing).toBe(1);
     expect(days[0]).toMatchObject({ total: 2, services: { [NOT_SPLIT]: 2 }, usageTypes: { [NOT_SPLIT]: 2 } });
     expect(days[1]).toMatchObject({ total: 0, services: {}, usageTypes: {} });
   });
 
-  it("reads the project from a breakdown path", () => {
-    expect(projectOf("/breakdown/news")).toBe("news");
-    expect(projectOf(`/breakdown/${encodeURIComponent("a/b c")}`)).toBe("a/b c");
-    expect(projectOf("/breakdown")).toBeNull();
-    expect(projectOf("/breakdown/%E0%A4%A")).toBeNull(); // a malformed escape
-    expect(projectOf("/spikes")).toBeNull();
+  it("reads the project or service from a path", () => {
+    expect(focusOf("/breakdown/news")).toEqual({ kind: "project", name: "news" });
+    expect(focusOf(`/service/${encodeURIComponent("a/b c")}`)).toEqual({ kind: "service", name: "a/b c" });
+    expect(focusOf("/breakdown")).toBeNull();
+    expect(focusOf("/breakdown/%E0%A4%A")).toBeNull(); // a malformed escape
+    expect(focusOf("/spikes")).toBeNull();
+  });
+
+  it("links projects and services to their pages, and usage types to their service", () => {
+    const days = [split("2026-10-01", 2, true)];
+    expect(usageServices(days)).toEqual({ Request: "AWSLambda", Storage: "AmazonS3" });
+    expect(linkFor("projects", days)("web")).toBe("#/breakdown/web");
+    expect(linkFor("services", days)("AWSLambda")).toBe("#/service/AWSLambda");
+    expect(linkFor("usageTypes", days)("Storage")).toBe("#/service/AmazonS3");
+    expect(linkFor("usageTypes", days)("Unknown")).toBeUndefined();
+    expect(linkFor("services", days)("Other")).toBeUndefined();
+    const shared: Day = { ...split("2026-10-02", 1, true), byService: { AWSLambda: { projects: {}, usageTypes: { Request: 1 } }, AmazonS3: { projects: {}, usageTypes: { Request: 1 } } } };
+    expect(usageServices([...days, shared]).Request).toBeUndefined(); // billed under two services: no single page
   });
 });

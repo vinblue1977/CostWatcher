@@ -6,11 +6,14 @@ export interface Day {
   services: Record<string, number>;
   projects: Record<string, number>;
   usageTypes: Record<string, number>;
-  byProject?: Record<string, ProjectSplit>; // missing on days imported before the ingest stored it
+  // Each project and each service split by the other groups; missing on days imported before the ingest stored them.
+  byProject?: Record<string, { services: Record<string, number>; usageTypes: Record<string, number> }>;
+  byService?: Record<string, { projects: Record<string, number>; usageTypes: Record<string, number> }>;
 }
-export interface ProjectSplit {
-  services: Record<string, number>;
-  usageTypes: Record<string, number>;
+/** What a detail page is about: one project or one service. */
+export interface Focus {
+  kind: "project" | "service";
+  name: string;
 }
 export type Group = "services" | "projects" | "usageTypes";
 export type Range = "7d" | "14d" | "30d" | "MTD";
@@ -23,7 +26,8 @@ const SPIKE_FACTOR = 2;
 const SPIKE_MIN = 0.5;
 export const OTHER = "Other";
 export const UNATTRIBUTED = "unattributed";
-export const NOT_SPLIT = "Not split by service"; // a project's cost on days imported before the split was stored
+// A project's or service's cost on days with no split (see focusDays).
+export const NOT_SPLIT = "Not split";
 
 export function shiftDate(date: string, days: number): string {
   const d = new Date(`${date}T00:00:00Z`);
@@ -51,31 +55,70 @@ export function sumGroup(days: Day[], group: Group): Record<string, number> {
   return totals;
 }
 
+const FOCUS = {
+  project: { group: "projects", field: "byProject", by: "services" },
+  service: { group: "services", field: "byService", by: "projects" },
+} as const;
+
+/** The group a focus's page breaks its cost down by, besides usage types: a project's services, a service's projects. */
+export const byGroup = (focus: Focus): Group => FOCUS[focus.kind].by;
+
 /**
- * One project's days in the Day shape, so the same sums and charts work on them. `missing` counts the days that cost the
- * project something but were imported before the split was stored: they count in the totals, not in the lists.
+ * One project's or service's days in the Day shape, so the same sums and charts work on them. `missing` counts the days
+ * that cost it something but have no split (imported before the split was stored, or too small that day to keep one):
+ * their cost shows under NOT_SPLIT, so the chart and lists still add up.
  */
-export function projectDays(days: Day[], project: string): { days: Day[]; missing: number } {
+export function focusDays(days: Day[], focus: Focus): { days: Day[]; missing: number } {
+  const { group, field, by } = FOCUS[focus.kind];
   let missing = 0;
   const mine = days.map((day) => {
-    const total = day.projects[project] ?? 0;
-    const split = day.byProject?.[project];
+    const total = day[group][focus.name] ?? 0;
+    const split: Partial<Record<Group, Record<string, number>>> | undefined = day[field]?.[focus.name];
     if (!split && Math.abs(total) >= 0.005) missing += 1;
-    const unsplit: Record<string, number> = Math.abs(total) >= 0.005 ? { [NOT_SPLIT]: total } : {}; // so the chart and lists still add up
-    return { date: day.date, total, services: split?.services ?? unsplit, projects: { [project]: total }, usageTypes: split?.usageTypes ?? unsplit };
+    const unsplit: Record<string, number> = Math.abs(total) >= 0.005 ? { [NOT_SPLIT]: total } : {};
+    const out: Day = { date: day.date, total, services: {}, projects: {}, usageTypes: split?.usageTypes ?? unsplit };
+    out[group] = { [focus.name]: total };
+    out[by] = split?.[by] ?? unsplit;
+    return out;
   });
   return { days: mine, missing };
 }
 
-/** The project in a "/breakdown/<name>" path, or null. A malformed escape is not a project. */
-export function projectOf(path: string): string | null {
-  const match = /^\/breakdown\/(.+)$/.exec(path);
-  if (!match?.[1]) return null;
+export const projectHref = (name: string) => `#/breakdown/${encodeURIComponent(name)}`;
+export const serviceHref = (name: string) => `#/service/${encodeURIComponent(name)}`;
+
+/** The project or service a "/breakdown/<project>" or "/service/<service>" path is about, or null. */
+export function focusOf(path: string): Focus | null {
+  const match = /^\/(breakdown|service)\/(.+)$/.exec(path);
+  if (!match?.[2]) return null;
   try {
-    return decodeURIComponent(match[1]);
+    return { kind: match[1] === "service" ? "service" : "project", name: decodeURIComponent(match[2]) };
   } catch {
-    return null;
+    return null; // a malformed escape
   }
+}
+
+/** Each usage type's service, for the usage types billed under exactly one (data transfer, say, is billed under many). */
+export function usageServices(days: Day[]): Record<string, string> {
+  const seen: Record<string, Set<string>> = {};
+  for (const day of days)
+    for (const [service, split] of Object.entries(day.byService ?? {}))
+      for (const [usage, cost] of Object.entries(split.usageTypes)) if (cost !== 0) (seen[usage] ??= new Set()).add(service);
+  const out: Record<string, string> = {};
+  for (const [usage, services] of Object.entries(seen)) if (services.size === 1) out[usage] = [...services][0] ?? "";
+  return out;
+}
+
+/** Where a row of a group links: a project or service to its page, a usage type to its service's page. None for Other. */
+export function linkFor(group: Group, days: Day[]): (name: string) => string | undefined {
+  const services = group === "usageTypes" ? usageServices(days) : {};
+  return (name) => {
+    if (name === OTHER || name === NOT_SPLIT) return undefined;
+    if (group === "projects") return projectHref(name);
+    if (group === "services") return serviceHref(name);
+    const service = services[name];
+    return service ? serviceHref(service) : undefined;
+  };
 }
 
 export function ranked(totals: Record<string, number>): [string, number][] {

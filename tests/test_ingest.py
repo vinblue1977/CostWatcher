@@ -127,6 +127,10 @@ def test_rows_are_summed_per_day_service_project_and_usage_type() -> None:
         },
         "unattributed": {"services": {"AWSLambda": Decimal("0.25")}, "usageTypes": {"Duration": Decimal("0.25")}},
     }
+    assert days["2026-10-01"]["byService"]["AWSLambda"] == {
+        "projects": {"web": Decimal("1.5"), "unattributed": Decimal("0.25")},
+        "usageTypes": {"Request": Decimal("1.5"), "Duration": Decimal("0.25")},
+    }
 
 
 def test_item_is_keyed_for_the_api_and_rounds_money() -> None:
@@ -139,6 +143,13 @@ def test_item_is_keyed_for_the_api_and_rounds_money() -> None:
         "M": {
             "web": {
                 "M": {"services": {"M": {"AmazonS3": {"N": "0.123457"}}}, "usageTypes": {"M": {"Storage": {"N": "0.123457"}}}}
+            }
+        }
+    }
+    assert item["byService"] == {
+        "M": {
+            "AmazonS3": {
+                "M": {"projects": {"M": {"web": {"N": "0.123457"}}}, "usageTypes": {"M": {"Storage": {"N": "0.123457"}}}}
             }
         }
     }
@@ -304,6 +315,7 @@ def test_stored_days_are_the_newest_few_read_consistently() -> None:
     days = ingest._stored_days(dynamo, "2026-09")
     assert days["2026-09-29"]["total"] == Decimal(2) and days["2026-09-30"]["usageTypes"] == {"u": Decimal(3)}
     assert dynamo.calls[0]["ScanIndexForward"] is False and dynamo.calls[0]["Limit"] == 7 and dynamo.calls[0]["ConsistentRead"]
+    assert "byProject" not in dynamo.calls[0]["ProjectionExpression"]  # the splits stay out of the alerts' reads
 
 
 def test_a_failed_history_lookup_still_sends_the_alerts_in_hand(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -825,17 +837,48 @@ def test_a_run_that_fails_part_way_does_not_advance_last_checked(monkeypatch: py
     assert not any(i["PK"] == {"S": "META"} for i in dynamo.items)
 
 
-def test_project_split_keeps_the_biggest_keys_and_projects_so_the_item_stays_small() -> None:
+def test_splits_keep_the_biggest_keys_projects_and_services_so_the_item_stays_small() -> None:
     rows = [
         dict(zip(HEADER, ["2026-10-01", f"S{n}", f"USE2-Usage-{n:03}", f"p{p:03}", str(n + 1)], strict=True))
-        for p in range(ingest.SPLIT_PROJECTS + 5)
+        for p in range(ingest.SPLIT_TOP + 5)
         for n in range(ingest.SPLIT_KEYS * 6)
     ]
     item = ingest._item("2026-10", "2026-10-01", ingest._days(rows)["2026-10-01"])
     projects = item["byProject"]["M"]
-    assert len(projects) == ingest.SPLIT_PROJECTS
+    assert len(projects) == ingest.SPLIT_TOP
     usage = projects["p000"]["M"]["usageTypes"]["M"]
     assert len(usage) == ingest.SPLIT_KEYS and "Other" in usage
     every = sum(n + 1 for n in range(ingest.SPLIT_KEYS * 6))
     assert sum(Decimal(v["N"]) for v in usage.values()) == every  # folding keeps the project's total
-    assert len(json.dumps(item)) < 400_000
+    services = item["byService"]["M"]
+    assert (
+        len(services) == ingest.SPLIT_TOP
+        and len(services[f"S{ingest.SPLIT_KEYS * 6 - 1}"]["M"]["projects"]["M"]) == ingest.SPLIT_KEYS
+    )
+    assert len(json.dumps(item)) < 6_000_000 // 31  # a month of days fits one API response, and the item its 400 KB
+
+
+def test_stored_days_follow_pages_until_the_limit() -> None:
+    def item(date: str) -> dict[str, Any]:
+        return {
+            "SK": {"S": f"DAY#{date}"},
+            "total": {"N": "1"},
+            "services": {"M": {}},
+            "projects": {"M": {}},
+            "usageTypes": {"M": {}},
+        }
+
+    class Dynamo:
+        def __init__(self) -> None:
+            self.calls: list[dict[str, Any]] = []
+
+        def query(self, **kwargs: Any) -> dict[str, Any]:
+            self.calls.append(kwargs)
+            if len(self.calls) == 1:
+                return {"Items": [item("2026-09-30"), item("2026-09-29")], "LastEvaluatedKey": {"SK": "x"}}
+            return {"Items": [item("2026-09-28"), item("2026-09-27")], "LastEvaluatedKey": {"SK": "y"}}
+
+    dynamo = Dynamo()
+    days = ingest._stored_days(dynamo, "2026-09", 3)
+    assert sorted(days) == ["2026-09-28", "2026-09-29", "2026-09-30"]
+    assert len(dynamo.calls) == 2 and dynamo.calls[1]["Limit"] == 1 and dynamo.calls[1]["ExclusiveStartKey"] == {"SK": "x"}

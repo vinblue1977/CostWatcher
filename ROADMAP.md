@@ -99,7 +99,9 @@ Ideas and bugs found while building CostWatcher. The phased build plan is in [do
 
 ## Found while adding the project page (feat/project-drill-in)
 
-- **Backfill the per-project split.** Days imported before this change show their project cost as "Not split by service". The daily run fills in the current month; rerun the ingest with `{"months": ["2026-11"]}` (and earlier) to fill older months.
+- **Backfill the per-project split.** Days imported before this change show their cost as "Not split" on project and service pages. The daily run fills in the current month; rerun the ingest with `{"months": ["2026-11"]}` (and earlier) to fill older months.
 - **Back link from Overview.** A project opened from Overview's legend or Top movers goes back to Breakdown ("All projects"), not Overview. Browser Back works; a back link that remembers where you came from would be nicer.
 - **Drill into a service or usage type.** Services and usage types have no page of their own yet, so they are not links. The same split (which projects use a service) would make them clickable too.
-- **Project split caps.** Each day keeps the 60 biggest projects and their 25 biggest services and usage types (the rest under "Other") to stay under DynamoDB's 400 KB item limit. Fine for one account; per-project items would lift it.
+- **Split caps.** Each day keeps the 30 biggest projects and the 30 biggest services, each with its 15 biggest keys (the rest under "Other"), so a month of days fits one API response (Lambda's 6 MB) and each item DynamoDB's 400 KB. Smaller projects or services show "Not split" that day. Fine for one account; per-project items would lift it.
+- **Range cards change the shared range.** Overview's Month to date and Last 7 days cards set the app-wide range (the range buttons show it). Carrying the range in the link would leave the other pages' range alone.
+- **Service pages (feat/service-drill-in).** Services now have their own page, and usage types link to their service's page. The back link on a detail page goes back in history, which covers the earlier "Back link from Overview" note. Days before the split need the same backfill: rerun the ingest with `{"months": [...]}`.
