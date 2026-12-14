@@ -174,14 +174,19 @@ def test_untagged_means_no_project_tag_even_with_other_tags() -> None:
         "ResourceTagMappingList": [
             {"ResourceARN": "arn:aws:lambda:us-east-2:1:function:a", "Tags": [{"Key": "project", "Value": "x"}]},
             {"ResourceARN": "arn:aws:lambda:us-east-2:1:function:b", "Tags": [{"Key": "owner", "Value": "me"}]},
+            {"ResourceARN": "arn:aws:lambda:us-east-2:1:function:c", "Tags": [{"Key": "Project", "Value": "x"}]},
+            {"ResourceARN": "arn:aws:lambda:us-east-2:1:function:d", "Tags": [{"Key": "project", "Value": ""}]},
             {"ResourceARN": "arn:aws:iam::1:role/r", "Tags": []},
         ]
     }
     found = waste.untagged(Client({"get_resources": [resources]}), "us-east-2", "project")
     assert [(f["region"], f["id"], f["detail"]) for f in found] == [
         ("us-east-2", "arn:aws:lambda:us-east-2:1:function:b", "No project tag"),
+        ("us-east-2", "arn:aws:lambda:us-east-2:1:function:d", "No project tag"),
         ("global", "arn:aws:iam::1:role/r", "No project tag"),
     ]
+    # A configured key with capitals still matches a lowercase tag.
+    assert waste.untagged(Client({"get_resources": [resources]}), "us-east-2", "Project")[0]["id"].endswith(":function:b")
 
 
 def _empty_world(

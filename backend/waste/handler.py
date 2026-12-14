@@ -309,9 +309,10 @@ def no_retention(logs: Any, region: str) -> list[dict[str, Any]]:
 
 def untagged(tagging: Any, region: str, tag_key: str) -> list[dict[str, Any]]:
     found = []
+    key = tag_key.lower()  # same rule as the ingest: key case-insensitive, empty value counts as untagged
     for page in _pages(tagging, "get_resources"):
         for r in page["ResourceTagMappingList"]:
-            if tag_key not in {t["Key"] for t in r["Tags"]}:
+            if key not in {t["Key"].lower() for t in r["Tags"] if t.get("Value")}:
                 arn = r["ResourceARN"]
                 found.append(
                     _finding("untagged", arn.split(":")[3] or "global", arn, "Untagged resource", f"No {tag_key} tag", None)
